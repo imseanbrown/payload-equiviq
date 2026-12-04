@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing version tag to publish or retry
+        description: Existing version tag to prepare for offline signing
         required: true
         type: string
 permissions:
@@ -15,6 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Validate and package
         shell: bash
         env:
@@ -25,17 +30,20 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           node -e "if (require('./package.json').version !== process.argv[1]) process.exit(1)" "$version"
           npm pack --pack-destination .
-          test -f "equiviq-payload-guides-${version}.tgz"
-      - name: Publish package archive
+          archive="equiviq-payload-guides-${version}.tgz"
+          test -f "$archive"
+          node scripts/public-release.mjs prepare "$version" "$(git rev-parse HEAD)" "$archive" > "$archive.release.json"
+      - name: Stage archive for offline signing
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         shell: bash
         run: |
+          set -euo pipefail
           version="${RELEASE_TAG#v}"
+          archive="equiviq-payload-guides-${version}.tgz"
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" "equiviq-payload-guides-${version}.tgz" --clobber
-            gh release edit "$RELEASE_TAG" --draft=false --latest
-          else
-            gh release create "$RELEASE_TAG" "equiviq-payload-guides-${version}.tgz" --verify-tag --generate-notes --latest
+            echo "Release already exists. Preserve the candidate and its signatures." >&2
+            exit 1
           fi
+          gh release create "$RELEASE_TAG" "$archive" "$archive.release.json" --draft --verify-tag --generate-notes
