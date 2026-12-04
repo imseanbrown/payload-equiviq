@@ -22,6 +22,8 @@ documented database migrations, and rebuild/deploy the host application.
 The `private` package setting prevents accidental npm registry publication;
 it does not restrict installation from this public Git repository.
 
+To authenticate an install or upgrade independently, use the [signed release archive](https://github.com/imseanbrown/payload-equiviq/blob/main/docs/release-signing.md).
+
 Payload requires a one-time plugin registration in its configuration. After
 that, editors set the connection and place or configure content blocks in the
 admin UI. A custom frontend still needs to render its Payload Pages; the
